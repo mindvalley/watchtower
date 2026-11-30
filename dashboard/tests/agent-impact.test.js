@@ -62,7 +62,7 @@ test('the fleet summary renders the totals in the approved words', () => {
 
 test('text from the data is escaped', () => {
   const p = AI.systemPanel([R('alpha', '2026-11-24-0617', { open: 1 }, { run_url: 'https://github.com/x/"><script>' })], 'alpha');
-  assert.doesNotMatch(AI.systemPanelHtml(p, esc), /<script>/);
+  assert.doesNotMatch(AI.systemPanelHtml(p, esc), /<script/i);
 });
 
 test('the system panel shows refined findings apart from new ones', () => {
