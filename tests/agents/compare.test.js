@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const {
-  applyMatches, splitUnmatched, loadPreviousOpen, changedFiles,
+  applyMatches, splitUnmatched, loadPreviousOpen, changedFiles, diffOf,
 } = require('../../agents/oracle/compare');
 
 const finding = (fp, places, extra = {}) => ({
@@ -238,4 +238,34 @@ test('ids ever handed out are never handed out again, even after the finding clo
   const current = [finding('gone', ['z.ts'])];
   applyMatches({ previousOpen: prev.open, issued: prev.issued, current, matches: [], ...RUN });
   assert.notEqual(current[0].id, 'gone');
+});
+
+// --- what changed, for the re-check -----------------------------------------
+
+test('the diff since the previous commit covers only the files asked for', () => {
+  const { origin, first } = repoWithTwoCommits();
+  fs.writeFileSync(path.join(origin, 'a.ts'), 'local edit');
+  const diff = diffOf(origin, first, ['b.ts']);
+  assert.match(diff, /^diff --git a\/b\.ts b\/b\.ts/m);
+  assert.match(diff, /^-1$/m);
+  assert.match(diff, /^\+2$/m);
+  assert.doesNotMatch(diff, /a\.ts/, 'a file not asked for is left out');
+  assert.match(diffOf(origin, first, ['a.ts']), /^\+local edit$/m, 'uncommitted edits count, as for changed files');
+});
+
+test('the diff is unknown, not empty, when the previous commit or the files are missing', () => {
+  const { origin, first } = repoWithTwoCommits();
+  assert.equal(diffOf(origin, '0123456789abcdef0123456789abcdef01234567', ['b.ts']), null);
+  assert.equal(diffOf(origin, null, ['b.ts']), null);
+  assert.equal(diffOf(null, first, ['b.ts']), null);
+  assert.equal(diffOf(origin, first, []), null);
+  assert.equal(diffOf(origin, first, null), null);
+});
+
+test('a long diff is cut at the limit and says so', () => {
+  const { origin, first } = repoWithTwoCommits();
+  fs.writeFileSync(path.join(origin, 'b.ts'), 'x\n'.repeat(5000));
+  const diff = diffOf(origin, first, ['b.ts'], { maxChars: 500 });
+  assert.ok(diff.length < 700, `cut near the limit (${diff.length})`);
+  assert.match(diff, /diff cut at 500 characters/);
 });

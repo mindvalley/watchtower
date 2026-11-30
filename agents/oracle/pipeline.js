@@ -98,7 +98,7 @@ function dedupeBugs(bugs) {
   return [...byFp.values()].sort((a, b) => Number(b.security) - Number(a.security));
 }
 
-const CLOSED = ['fixed', 'guarded', 'broke'];
+const CLOSED = ['fixed', 'guarded', 'broke', 'found_broken'];
 
 function changeCounts(current, earlier, carried) {
   const n = (list, key, value) => list.filter((x) => x[key] === value).length;
@@ -111,6 +111,8 @@ function changeCounts(current, earlier, carried) {
     fixed: n(earlier, 'status', 'fixed'),
     guarded: n(earlier, 'status', 'guarded'),
     broke: n(earlier, 'status', 'broke'),
+    // Disagrees, but not because of the changes since: never "broke as predicted".
+    found_broken: n(earlier, 'status', 'found_broken'),
     open: current.length + carried.length,
   };
 }
@@ -122,7 +124,7 @@ const summary = (f) => ({ id: f.id, agreement: f.agreement, places: f.places });
  * re-check cannot be done, the earlier findings concerned stay open.
  */
 async function compareWithPrevious({
-  previous, current, runStamp, commit, changedSince, agent, prompts, tools, settings, capped, stopOn, log,
+  previous, current, runStamp, commit, changedSince, diffSince = () => null, agent, prompts, tools, settings, capped, stopOn, log,
 }) {
   const base = { previous: previous ? { run: previous.run, commit: previous.commit } : null, commit };
   const open = previous ? previous.open : [];
@@ -175,10 +177,12 @@ async function compareWithPrevious({
   for (let i = 0; i < split.recheck.length; i += settings.verify_batch) batches.push(split.recheck.slice(i, i + settings.verify_batch));
   await mapLimit(batches, settings.concurrency, async (batch, i) => {
     let byId = new Map();
+    const diffs = batch.map((f) => (previous && f.changed_files ? diffSince(previous.commit, f.changed_files) : null));
     if (!capped()) {
       try {
         const listing = batch.map((f, j) => ({
           id: `${j + 1}`, agreement: f.agreement, places: f.places, unguarded: f.unguarded, changed_files: f.changed_files,
+          previous_commit: previous.commit || null, diff: diffs[j],
         }));
         const { statuses } = await agent({
           system: prompts.recheck, prompt: JSON.stringify(listing), tools, submit: SUBMIT_STATUSES, label: `recheck batch ${i + 1}`,
@@ -190,7 +194,12 @@ async function compareWithPrevious({
     }
     for (const [j, f] of batch.entries()) {
       const { changed_files: changedFiles, ...finding } = f;
-      const s = byId.get(`${j + 1}`);
+      let s = byId.get(`${j + 1}`);
+      // "Broke" claims the change since the previous run caused it; without a
+      // diff nothing shows that, so it is only found broken.
+      if (s && s.status === 'broke' && !diffs[j]) {
+        s = { ...s, status: 'found_broken', note: `${s.note} (reported as broke; no diff since the previous run to show it, so found broken)` };
+      }
       if (s && CLOSED.includes(s.status)) {
         earlier.push({ id: f.id, agreement: f.agreement, status: s.status, refound: false, note: s.note, changed_files: changedFiles });
       } else {
@@ -214,7 +223,7 @@ async function compareWithPrevious({
 
 async function runOracle({
   systemKey, settings, defaults, agentDir, provider, treeDir, runDir, meter, commit = null, log = () => {},
-  previous = null, changedSince = () => null,
+  previous = null, changedSince = () => null, diffSince = () => null,
 }) {
   const startedAt = new Date();
   const prompts = loadPrompts(agentDir, defaults);
@@ -327,7 +336,7 @@ async function runOracle({
 
   // 5 compare — follow the previous run's open findings into this one.
   const changes = await compareWithPrevious({
-    previous, current: reported, runStamp: path.basename(runDir), commit, changedSince, agent, prompts, tools, settings,
+    previous, current: reported, runStamp: path.basename(runDir), commit, changedSince, diffSince, agent, prompts, tools, settings,
     capped: () => capped, stopOn, log,
   });
   writeJson(runDir, 'changes.json', changes);

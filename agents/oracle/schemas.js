@@ -113,7 +113,7 @@ const SUBMIT_STATUSES = {
           type: 'object',
           properties: {
             id: { type: 'string' },
-            status: { type: 'string', enum: ['still_open', 'fixed', 'guarded', 'broke', 'unsure'] },
+            status: { type: 'string', enum: ['still_open', 'fixed', 'guarded', 'broke', 'found_broken', 'unsure'] },
             note: { type: 'string' },
           },
           required: ['id', 'status', 'note'],

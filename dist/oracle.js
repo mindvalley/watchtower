@@ -1222,7 +1222,28 @@ function changedFiles(dir, fromCommit, { fetch = false } = {}) {
   }
 }
 
-module.exports = { applyMatches, splitUnmatched, loadPreviousOpen, changedFiles, uniqueId };
+/*
+ * What changed in `files` between `fromCommit` and the tree on disk, as a
+ * unified diff, so a re-check can tell a disagreement the change made from one
+ * that was already there. Null when that cannot be told. Never fetches:
+ * `changedFiles` has already brought the earlier commit in where that is
+ * allowed. Cut at `maxChars`, saying so, to keep a re-check prompt bounded.
+ */
+function diffOf(dir, fromCommit, files, { maxChars = 12000 } = {}) {
+  if (!dir || !fromCommit || !Array.isArray(files) || !files.length) return null;
+  let out;
+  try {
+    out = execFileSync('git', ['-C', dir, 'diff', '--relative', '--no-renames', '--no-color', fromCommit, '--', ...files], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return null;
+  }
+  if (out.length <= maxChars) return out;
+  return `${out.slice(0, maxChars)}\n… diff cut at ${maxChars} characters; read the files for the rest.\n`;
+}
+
+module.exports = { applyMatches, splitUnmatched, loadPreviousOpen, changedFiles, diffOf, uniqueId };
 
 
 /***/ }),
@@ -1376,7 +1397,7 @@ function dedupeBugs(bugs) {
   return [...byFp.values()].sort((a, b) => Number(b.security) - Number(a.security));
 }
 
-const CLOSED = ['fixed', 'guarded', 'broke'];
+const CLOSED = ['fixed', 'guarded', 'broke', 'found_broken'];
 
 function changeCounts(current, earlier, carried) {
   const n = (list, key, value) => list.filter((x) => x[key] === value).length;
@@ -1389,6 +1410,8 @@ function changeCounts(current, earlier, carried) {
     fixed: n(earlier, 'status', 'fixed'),
     guarded: n(earlier, 'status', 'guarded'),
     broke: n(earlier, 'status', 'broke'),
+    // Disagrees, but not because of the changes since: never "broke as predicted".
+    found_broken: n(earlier, 'status', 'found_broken'),
     open: current.length + carried.length,
   };
 }
@@ -1400,7 +1423,7 @@ const summary = (f) => ({ id: f.id, agreement: f.agreement, places: f.places });
  * re-check cannot be done, the earlier findings concerned stay open.
  */
 async function compareWithPrevious({
-  previous, current, runStamp, commit, changedSince, agent, prompts, tools, settings, capped, stopOn, log,
+  previous, current, runStamp, commit, changedSince, diffSince = () => null, agent, prompts, tools, settings, capped, stopOn, log,
 }) {
   const base = { previous: previous ? { run: previous.run, commit: previous.commit } : null, commit };
   const open = previous ? previous.open : [];
@@ -1453,10 +1476,12 @@ async function compareWithPrevious({
   for (let i = 0; i < split.recheck.length; i += settings.verify_batch) batches.push(split.recheck.slice(i, i + settings.verify_batch));
   await mapLimit(batches, settings.concurrency, async (batch, i) => {
     let byId = new Map();
+    const diffs = batch.map((f) => (previous && f.changed_files ? diffSince(previous.commit, f.changed_files) : null));
     if (!capped()) {
       try {
         const listing = batch.map((f, j) => ({
           id: `${j + 1}`, agreement: f.agreement, places: f.places, unguarded: f.unguarded, changed_files: f.changed_files,
+          previous_commit: previous.commit || null, diff: diffs[j],
         }));
         const { statuses } = await agent({
           system: prompts.recheck, prompt: JSON.stringify(listing), tools, submit: SUBMIT_STATUSES, label: `recheck batch ${i + 1}`,
@@ -1468,7 +1493,12 @@ async function compareWithPrevious({
     }
     for (const [j, f] of batch.entries()) {
       const { changed_files: changedFiles, ...finding } = f;
-      const s = byId.get(`${j + 1}`);
+      let s = byId.get(`${j + 1}`);
+      // "Broke" claims the change since the previous run caused it; without a
+      // diff nothing shows that, so it is only found broken.
+      if (s && s.status === 'broke' && !diffs[j]) {
+        s = { ...s, status: 'found_broken', note: `${s.note} (reported as broke; no diff since the previous run to show it, so found broken)` };
+      }
       if (s && CLOSED.includes(s.status)) {
         earlier.push({ id: f.id, agreement: f.agreement, status: s.status, refound: false, note: s.note, changed_files: changedFiles });
       } else {
@@ -1492,7 +1522,7 @@ async function compareWithPrevious({
 
 async function runOracle({
   systemKey, settings, defaults, agentDir, provider, treeDir, runDir, meter, commit = null, log = () => {},
-  previous = null, changedSince = () => null,
+  previous = null, changedSince = () => null, diffSince = () => null,
 }) {
   const startedAt = new Date();
   const prompts = loadPrompts(agentDir, defaults);
@@ -1605,7 +1635,7 @@ async function runOracle({
 
   // 5 compare — follow the previous run's open findings into this one.
   const changes = await compareWithPrevious({
-    previous, current: reported, runStamp: path.basename(runDir), commit, changedSince, agent, prompts, tools, settings,
+    previous, current: reported, runStamp: path.basename(runDir), commit, changedSince, diffSince, agent, prompts, tools, settings,
     capped: () => capped, stopOn, log,
   });
   writeJson(runDir, 'changes.json', changes);
@@ -1694,7 +1724,9 @@ function findingBlock(f, n) {
 
 // Closed findings, worst news first: an agreement that broke is a bug now.
 const CLOSED_HEADINGS = [
-  ['broke', 'Broke', 'One side changed and the other did not — this is a bug now.'],
+  ['broke', 'Broke', 'One side changed since the previous run and the other did not — this is a bug now.'],
+  ['found_broken', 'Found broken', 'The places disagree, but they already did before the changes since the previous run '
+    + '(or nothing shows what changed) — a bug the earlier run missed, not one it predicted.'],
   ['fixed', 'Fixed', 'The agreement no longer exists.'],
   ['guarded', 'Guarded', 'Something now fails if only one side changes.'],
 ];
@@ -1709,7 +1741,8 @@ function changesSection(changes) {
     lines.push('**Not compared** — see "Run problems". Every earlier finding is kept open; none is marked fixed.', '');
   }
   lines.push(`**${c.new} new**, **${c.still_open} still open** (${changes.carried.length} of them not found this run but `
-    + `carried forward), **${c.broke} broke**, **${c.fixed} fixed**, **${c.guarded} guarded**`
+    + `carried forward), **${c.broke} broke**${c.found_broken ? `, **${c.found_broken} found broken**` : ''}, `
+    + `**${c.fixed} fixed**, **${c.guarded} guarded**`
     + `${c.merged ? `, ${c.merged} merged as duplicates` : ''}. **${c.open} open in total.**`, '');
   for (const [status, heading, meaning] of CLOSED_HEADINGS) {
     const closed = changes.earlier.filter((e) => e.status === status);
@@ -1815,7 +1848,7 @@ const { createProvider } = __nccwpck_require__(5585);
 const { CostMeter } = __nccwpck_require__(9083);
 const { createRunDir, previousRun, writeJson } = __nccwpck_require__(4356);
 const { runOracle } = __nccwpck_require__(802);
-const { loadPreviousOpen, changedFiles } = __nccwpck_require__(8185);
+const { loadPreviousOpen, changedFiles, diffOf } = __nccwpck_require__(8185);
 
 const EXIT = { complete: 0, failed: 1, incomplete: 2 };
 
@@ -1874,6 +1907,7 @@ async function main() {
       previous,
       // Fetch the earlier commit only into Oracle's own clone, never a local folder.
       changedSince: (fromCommit) => changedFiles(tree.historyDir, fromCommit, { fetch: tree.kind === 'repo' }),
+      diffSince: (fromCommit, files) => diffOf(tree.historyDir, fromCommit, files),
       log: (line) => process.stdout.write(`  ${line}\n`),
     });
     process.stdout.write(`oracle: ${run.status} — ${run.counts.findings} findings, ${run.counts.current_bugs} bugs, $${run.cost.usd.toFixed(2)}\n`);
@@ -2018,7 +2052,7 @@ const SUBMIT_STATUSES = {
           type: 'object',
           properties: {
             id: { type: 'string' },
-            status: { type: 'string', enum: ['still_open', 'fixed', 'guarded', 'broke', 'unsure'] },
+            status: { type: 'string', enum: ['still_open', 'fixed', 'guarded', 'broke', 'found_broken', 'unsure'] },
             note: { type: 'string' },
           },
           required: ['id', 'status', 'note'],

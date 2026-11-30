@@ -73,3 +73,13 @@ test('a run folder from before splits were counted apart is recounted from its p
   assert.equal(p.counts.new, 2);
   assert.equal(p.counts.refined, 1);
 });
+
+test('found broken is not published, and never as broke: the board counts only what Oracle predicted', () => {
+  const changes = { ...RUN.changes, broke: 0, found_broken: 1 };
+  const run = { ...RUN, changes };
+  const p = buildAgentRunPayload({ runDir: runFolder({ run, changes: { ...CHANGES, counts: changes } }), systemKey: 'alpha', runUrlBase: BASE });
+  assert.equal(p.counts.broke, 0);
+  assert.equal('found_broken' in p.counts, false);
+  const { validateAgentRun } = require('../../dashboard/db/agent-runs');
+  assert.deepStrictEqual(validateAgentRun(p), { ok: true });
+});

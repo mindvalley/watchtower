@@ -171,4 +171,25 @@ function changedFiles(dir, fromCommit, { fetch = false } = {}) {
   }
 }
 
-module.exports = { applyMatches, splitUnmatched, loadPreviousOpen, changedFiles, uniqueId };
+/*
+ * What changed in `files` between `fromCommit` and the tree on disk, as a
+ * unified diff, so a re-check can tell a disagreement the change made from one
+ * that was already there. Null when that cannot be told. Never fetches:
+ * `changedFiles` has already brought the earlier commit in where that is
+ * allowed. Cut at `maxChars`, saying so, to keep a re-check prompt bounded.
+ */
+function diffOf(dir, fromCommit, files, { maxChars = 12000 } = {}) {
+  if (!dir || !fromCommit || !Array.isArray(files) || !files.length) return null;
+  let out;
+  try {
+    out = execFileSync('git', ['-C', dir, 'diff', '--relative', '--no-renames', '--no-color', fromCommit, '--', ...files], {
+      encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024,
+    });
+  } catch {
+    return null;
+  }
+  if (out.length <= maxChars) return out;
+  return `${out.slice(0, maxChars)}\n… diff cut at ${maxChars} characters; read the files for the rest.\n`;
+}
+
+module.exports = { applyMatches, splitUnmatched, loadPreviousOpen, changedFiles, diffOf, uniqueId };

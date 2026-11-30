@@ -112,7 +112,11 @@ thirds of what is there, so a finding missing from a run has usually not been fi
    `split`, with new ids.
 2. **Unmatched earlier findings: look at the code before closing.** If none of its files changed since the previous
    commit, it is carried forward as still open, with no model call. If one did, a re-check reads the places now
-   (`prompts/recheck.md`, tree tools) and says `still_open`, `fixed`, `guarded`, `broke` or `unsure`.
+   (`prompts/recheck.md`, tree tools, and the diff of its changed files since the previous commit) and says
+   `still_open`, `fixed`, `guarded`, `broke`, `found_broken` or `unsure`. **`broke` means the change since the previous
+   run made the places disagree** — what the board calls "broke as Oracle predicted". Places that disagree for any
+   other reason (they already did, and the earlier run missed it) are `found_broken`: reported apart and not
+   published. A `broke` with no diff behind it is downgraded to `found_broken` in code, not left to the model.
 3. **Never falsely fixed.** Only a re-check closes a finding. If what changed cannot be told, every unmatched finding
    is re-checked. If matching or a re-check fails (or the spending cap stops it), the findings concerned stay open and
    the run says so.
