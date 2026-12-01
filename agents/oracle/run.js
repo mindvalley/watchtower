@@ -30,7 +30,7 @@ const { createProvider } = require('../_shared/providers');
 const { CostMeter } = require('../_shared/cost');
 const { createRunDir, previousRun, writeJson } = require('../_shared/runs');
 const { runOracle } = require('./pipeline');
-const { loadPreviousOpen, changedFiles } = require('./compare');
+const { loadPreviousOpen, changedFiles, diffOf } = require('./compare');
 
 const EXIT = { complete: 0, failed: 1, incomplete: 2 };
 
@@ -89,6 +89,7 @@ async function main() {
       previous,
       // Fetch the earlier commit only into Oracle's own clone, never a local folder.
       changedSince: (fromCommit) => changedFiles(tree.historyDir, fromCommit, { fetch: tree.kind === 'repo' }),
+      diffSince: (fromCommit, files) => diffOf(tree.historyDir, fromCommit, files),
       log: (line) => process.stdout.write(`  ${line}\n`),
     });
     process.stdout.write(`oracle: ${run.status} — ${run.counts.findings} findings, ${run.counts.current_bugs} bugs, $${run.cost.usd.toFixed(2)}\n`);

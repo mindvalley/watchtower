@@ -113,6 +113,7 @@ function scriptedProvider({ failArea, flakyArea, mergeApart, reject, tooLongArea
   const provider = {
     tooLongAttempts: 0,
     calls: { compare: 0, recheck: 0 },
+    recheckItems: [],
     conversation({ system }) {
       const kind = /Group findings/.test(system) ? 'merge' : /Check findings/.test(system) ? 'verify'
         : /Match findings/.test(system) ? 'compare' : /Re-check findings/.test(system) ? 'recheck' : 'audit';
@@ -131,6 +132,7 @@ function scriptedProvider({ failArea, flakyArea, mergeApart, reject, tooLongArea
           if (kind === 'recheck') {
             provider.calls.recheck += 1;
             const items = JSON.parse(content);
+            provider.recheckItems.push(...items);
             const statuses = items.map((i) => ({ id: i.id, status: recheck[i.agreement] || 'still_open', note: 'read it' }));
             return { stop: 'tool', usage, model: 'm', text: '', toolCalls: [{ id: 'r', name: 'submit_statuses', input: { statuses } }] };
           }
@@ -281,12 +283,15 @@ const PREVIOUS = {
 };
 const readRun = (runDir, f) => JSON.parse(fs.readFileSync(path.join(runDir, f), 'utf8'));
 
-async function runWithPrevious(providerOpts, { previous = PREVIOUS, changed = new Set(['src/a.ts']) } = {}) {
+const DIFF = 'diff --git a/src/a.ts b/src/a.ts\n-old\n+new\n';
+
+async function runWithPrevious(providerOpts, { previous = PREVIOUS, changed = new Set(['src/a.ts']), diff = DIFF } = {}) {
   const runDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wt-oracle-run-'));
   const provider = scriptedProvider(providerOpts);
   const run = await runOracle({
     systemKey: 'web', settings: SETTINGS, defaults: DEFAULTS, agentDir: AGENT_DIR, provider, treeDir: fixtureTree(),
     runDir, meter: new CostMeter({}), commit: 'bbb', previous, changedSince: () => changed,
+    diffSince: (from, files) => (from === previous.commit && files.length ? diff : null),
   });
   return { run, runDir, provider };
 }
@@ -314,11 +319,40 @@ test('against the previous run: found again keeps its id, unchanged is carried, 
   const status = Object.fromEntries(changes.earlier.map((e) => [e.id, e.status]));
   assert.deepEqual(status, { keep1: 'still_open', carry1: 'still_open', gone1: 'fixed' });
   assert.equal(provider.calls.recheck, 1, 'only the finding whose files changed is re-checked');
-  assert.deepEqual(run.changes, { new: 0, split: 0, still_open: 2, merged: 0, fixed: 1, guarded: 0, broke: 0, open: 2 });
+  assert.deepEqual(run.changes, { new: 0, split: 0, still_open: 2, merged: 0, fixed: 1, guarded: 0, broke: 0, found_broken: 0, open: 2 });
   assert.deepEqual([...changes.issued_ids].sort(), ['carry1', 'gone1', 'keep1'], 'closed ids stay reserved');
   const report = fs.readFileSync(path.join(runDir, 'report.md'), 'utf8');
   assert.match(report, /## Since the previous run/);
   assert.match(report, /Fixed.*stale env name/s);
+});
+
+test('a re-check is shown what changed since the previous run', async () => {
+  const { provider } = await runWithPrevious({ recheck: { 'stale env name': 'still_open' } });
+  const [item] = provider.recheckItems;
+  assert.equal(item.agreement, 'stale env name');
+  assert.equal(item.previous_commit, 'aaa');
+  assert.deepEqual(item.changed_files, ['src/a.ts']);
+  assert.equal(item.diff, DIFF);
+});
+
+test('a disagreement the change did not cause is found broken, not broke', async () => {
+  const { run, runDir } = await runWithPrevious({ recheck: { 'stale env name': 'found_broken' } });
+  assert.equal(run.changes.found_broken, 1);
+  assert.equal(run.changes.broke, 0, 'not counted as broke as predicted');
+  const changes = readRun(runDir, 'changes.json');
+  assert.equal(changes.earlier.find((e) => e.id === 'gone1').status, 'found_broken');
+  const report = fs.readFileSync(path.join(runDir, 'report.md'), 'utf8');
+  assert.match(report, /### Found broken\n\nThe places disagree, but they already did before the changes since the previous run/);
+  assert.match(report, /\*\*1 found broken\*\*/);
+});
+
+test('broke is not trusted without a diff to show the change caused it', async () => {
+  const { run, runDir } = await runWithPrevious({ recheck: { 'stale env name': 'broke' } }, { diff: null });
+  assert.equal(run.changes.broke, 0);
+  assert.equal(run.changes.found_broken, 1);
+  const e = readRun(runDir, 'changes.json').earlier.find((x) => x.id === 'gone1');
+  assert.equal(e.status, 'found_broken');
+  assert.match(e.note, /no diff/);
 });
 
 test('a re-check that finds the agreement broken closes it as broke and says so first', async () => {

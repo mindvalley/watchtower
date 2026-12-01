@@ -37,7 +37,9 @@ function findingBlock(f, n) {
 
 // Closed findings, worst news first: an agreement that broke is a bug now.
 const CLOSED_HEADINGS = [
-  ['broke', 'Broke', 'One side changed and the other did not — this is a bug now.'],
+  ['broke', 'Broke', 'One side changed since the previous run and the other did not — this is a bug now.'],
+  ['found_broken', 'Found broken', 'The places disagree, but they already did before the changes since the previous run '
+    + '(or nothing shows what changed) — a bug the earlier run missed, not one it predicted.'],
   ['fixed', 'Fixed', 'The agreement no longer exists.'],
   ['guarded', 'Guarded', 'Something now fails if only one side changes.'],
 ];
@@ -52,7 +54,8 @@ function changesSection(changes) {
     lines.push('**Not compared** — see "Run problems". Every earlier finding is kept open; none is marked fixed.', '');
   }
   lines.push(`**${c.new} new**, **${c.still_open} still open** (${changes.carried.length} of them not found this run but `
-    + `carried forward), **${c.broke} broke**, **${c.fixed} fixed**, **${c.guarded} guarded**`
+    + `carried forward), **${c.broke} broke**${c.found_broken ? `, **${c.found_broken} found broken**` : ''}, `
+    + `**${c.fixed} fixed**, **${c.guarded} guarded**`
     + `${c.merged ? `, ${c.merged} merged as duplicates` : ''}. **${c.open} open in total.**`, '');
   for (const [status, heading, meaning] of CLOSED_HEADINGS) {
     const closed = changes.earlier.filter((e) => e.status === status);
