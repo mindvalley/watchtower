@@ -121,9 +121,10 @@ node "$ENGINE/dist/oracle-publish.js" --system <name> --run-dir <run folder>
 ```
 
 with `WATCHTOWER_URL` (the dashboard), `INGEST_TOKEN` (this workflow's GitHub OIDC token for the dashboard's audience),
-`IAP_ID_TOKEN` (the token for the perimeter in front of the board) and `ORACLE_RUN_URL_BASE` (where run folders can be
+`ORACLE_RUN_URL_BASE` (where run folders can be
 browsed, e.g. `https://github.com/<org>/<repo>/tree/oracle-runs/oracle`). Only counts and that link are sent; see
 [`POST /ingest/agent-run`](../dashboard/README.md#settings). The system must already be on the board from a scan.
+If the board sits behind a perimeter, also set `IAP_ID_TOKEN`.
 
 A Sonnet run costs roughly $20 for a ~3,000-file repository at list prices; set `max_cost_usd` to cap it.
 

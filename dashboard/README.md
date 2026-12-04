@@ -138,10 +138,10 @@ never reach the board. A run for a system the board has never scored is refused
 (409): publish a scan first.
 
 Both routes authenticate the caller with the GitHub OIDC token in
-`X-Benchmark-Ingest-Token`. The publish scripts (`ingest-publish.js`,
-`oracle-publish.js`) also require `IAP_ID_TOKEN` and send it as
-`Authorization: Bearer`, for a perimeter in front of the board such as Google
-IAP. The dashboard itself does not check it.
+`X-Benchmark-Ingest-Token`. If the board sits behind a perimeter such as Google
+IAP, set `IAP_ID_TOKEN` for the publish scripts (`ingest-publish.js`,
+`oracle-publish.js`) and they send it as `Authorization: Bearer`. Without a
+perimeter, leave it unset; the dashboard itself never checks it.
 
 Display names are casing only, and the board works without them:
 
