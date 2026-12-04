@@ -14,7 +14,8 @@
  *   node dist/oracle-publish.js --system <name> --run-dir <run folder>
  *
  *   WATCHTOWER_URL       the dashboard
- *   IAP_ID_TOKEN         Google ID token for the dashboard's perimeter
+ *   IAP_ID_TOKEN         optional: a token for a perimeter in front of the board,
+ *                        such as Google IAP, sent as Authorization when set
  *   INGEST_TOKEN         this workflow's GitHub OIDC token (who is publishing)
  *   ORACLE_RUN_URL_BASE  where run folders are browsable, e.g.
  *                        https://github.com/<org>/watchtower/tree/oracle-runs/oracle
@@ -76,7 +77,7 @@ async function postAgentRun({
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${iapToken}`,
+      ...(iapToken ? { Authorization: `Bearer ${iapToken}` } : {}),
       'X-Benchmark-Ingest-Token': ingestToken,
     },
     body: JSON.stringify(payload),
@@ -99,8 +100,9 @@ async function main() {
   const {
     WATCHTOWER_URL, IAP_ID_TOKEN, INGEST_TOKEN, ORACLE_RUN_URL_BASE,
   } = process.env;
+  // The perimeter token is optional: the board never reads it.
   for (const [k, v] of Object.entries({
-    WATCHTOWER_URL, IAP_ID_TOKEN, INGEST_TOKEN, ORACLE_RUN_URL_BASE,
+    WATCHTOWER_URL, INGEST_TOKEN, ORACLE_RUN_URL_BASE,
   })) {
     if (!v) throw new Error(`${k} is not set`);
   }

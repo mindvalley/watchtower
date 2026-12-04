@@ -550,7 +550,8 @@ module.exports = {
  *
  * Env:
  *   WATCHTOWER_URL  base URL of the receiving service
- *   IAP_ID_TOKEN    Google ID token for the perimeter (Authorization)
+ *   IAP_ID_TOKEN    optional: a token for a perimeter in front of the board,
+ *                   such as Google IAP, sent as Authorization when set
  *   INGEST_TOKEN    GitHub Actions OIDC token (X-Benchmark-Ingest-Token)
  *   plus WATCHTOWER_CONFIG / WATCHTOWER_REPORTS / WATCHTOWER_DATA
  */
@@ -609,8 +610,10 @@ if (require.main === require.cache[eval('__filename')]) {
     }
 
     // Checked only once there is something to send, so the step stays a clean
-    // no-op before any system is flipped over.
-    for (const [name, value] of Object.entries({ WATCHTOWER_URL, IAP_ID_TOKEN, INGEST_TOKEN })) {
+    // no-op before any system is flipped over. The perimeter token is not
+    // required: the board never reads it, and a board without a perimeter
+    // has no use for one.
+    for (const [name, value] of Object.entries({ WATCHTOWER_URL, INGEST_TOKEN })) {
       if (!value) throw new Error(`${name} is not set — refusing to attempt a publish`);
     }
 
@@ -633,7 +636,7 @@ if (require.main === require.cache[eval('__filename')]) {
         const res = await fetch(`${WATCHTOWER_URL}/ingest`, {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${IAP_ID_TOKEN}`,
+            ...(IAP_ID_TOKEN ? { Authorization: `Bearer ${IAP_ID_TOKEN}` } : {}),
             'X-Benchmark-Ingest-Token': INGEST_TOKEN,
             'Content-Type': 'application/json',
           },
