@@ -16,11 +16,11 @@ This list is the only way to exclude a finding. The scan ignores a scanned repos
     {
       "criterion": "security",
       "sub": "secrets",
-      "system": "platform",
-      "file": "config/dev.exs",
+      "system": "billing",
+      "file": "config/dev.env",
       "rule": "generic-api-key",
       "line": 12,
-      "reason": "Public reCAPTCHA site key, not a secret",
+      "reason": "Public site key for a form widget, not a secret",
       "allowed_by": "person@company.com",
       "allowed_on": "2026-08-19T09:32:00.000Z"
     }
@@ -36,10 +36,10 @@ This list is the only way to exclude a finding. The scan ignores a scanned repos
     {
       "criterion": "security",
       "sub": "secrets",
-      "system": "platform",
-      "file": "config/dev.exs",
+      "system": "billing",
+      "file": "config/dev.env",
       "rule": "generic-api-key",
-      "reason": "Public reCAPTCHA site key, not a secret",
+      "reason": "Public site key for a form widget, not a secret",
       "allowed_by": "person@company.com",
       "allowed_on": "2026-08-19T09:32:00.000Z"
     }
@@ -55,9 +55,9 @@ This list is the only way to exclude a finding. The scan ignores a scanned repos
     {
       "criterion": "security",
       "sub": "secrets",
-      "system": "platform",
+      "system": "billing",
       "rule": "generic-api-key",
-      "reason": "Public reCAPTCHA site key, not a secret",
+      "reason": "Public site key for a form widget, not a secret",
       "allowed_by": "person@company.com",
       "allowed_on": "2026-08-19T09:32:00.000Z"
     }
@@ -75,7 +75,7 @@ Each field you add narrows the allowance — `rule` alone matches it anywhere in
     {
       "criterion": "security",
       "sub": "deps",
-      "system": "platform",
+      "system": "billing",
       "id": "CVE-2023-44487",
       "reason": "HTTP/2 rapid-reset — mitigated at the load balancer, not exploitable here",
       "allowed_by": "person@company.com",
@@ -93,7 +93,7 @@ Each field you add narrows the allowance — `rule` alone matches it anywhere in
     {
       "criterion": "security",
       "sub": "deps",
-      "system": "platform",
+      "system": "billing",
       "package": "storybook",
       "reason": "dev-only in practice — not installed in production",
       "allowed_by": "person@company.com",
