@@ -120,7 +120,7 @@ To show runs on a dashboard, add a job after that one which runs, for each new r
 node "$ENGINE/dist/oracle-publish.js" --system <name> --run-dir <run folder>
 ```
 
-with `WATCHTOWER_URL` (the dashboard), `INGEST_TOKEN` (this workflow's GitHub OIDC token for the dashboard's audience),
+with `WATCHTOWER_URL` (the dashboard), `INGEST_TOKEN` (this workflow's GitHub OIDC token for the dashboard's audience) and
 `ORACLE_RUN_URL_BASE` (where run folders can be
 browsed, e.g. `https://github.com/<org>/<repo>/tree/oracle-runs/oracle`). Only counts and that link are sent; see
 [`POST /ingest/agent-run`](../dashboard/README.md#settings). The system must already be on the board from a scan.
