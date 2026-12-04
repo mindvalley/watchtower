@@ -93,7 +93,7 @@ Example:
 
 ### 2 — Emit `.github/workflows/scan.yaml`
 
-Write the workflow file. Pin every action reference to `mindvalley/watchtower@v1`. Include one `run` step per criterion script, then the assembler. Base the file on this template and expand it for each system in the config:
+Write the workflow file. Pin every action reference to `mindvalley/watchtower@v2`. Include one `run` step per criterion script, then the assembler. Base the file on this template and expand it for each system in the config:
 
 ```yaml
 name: Watchtower scan
@@ -109,7 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: mindvalley/watchtower@v1
+      - uses: mindvalley/watchtower@v2
         id: engine
         with:
           config: watchtower.config.json
@@ -185,7 +185,7 @@ With `"publish": "ingest"` set, the assembler will attempt to POST to `/ingest` 
 
 Setting up the hosted board and wiring ingest auth are outside the scope of this command. Refer to:
 
-- **`README.md#configuration`** — full config reference including `publish`, allowlist, and audience fields.
+- **`README.md#two-ways-to-run-it`** — local vs remote, `publish`, and when `/ingest` is on; allowlist and audience are in `dashboard/README.md#settings`.
 - **`dashboard/README.md#run-it-split-up`** — how to run the dashboard server separately (database, migrations, ingest auth).
 
 Do not attempt to stand up a hosted board or configure ingest auth here. Follow those docs when you are ready.

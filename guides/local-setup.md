@@ -6,7 +6,7 @@ run the board beside them and load the scores in. Nothing publishes anywhere and
 no credentials are needed. This is the default.
 
 For scans that run themselves in CI and post to a board somebody hosts, see
-[Configuration](../README.md#configuration) in the README instead.
+[Two ways to run it](../README.md#two-ways-to-run-it) in the README instead.
 
 Clone to a board with numbers on it, on one machine.
 
@@ -164,7 +164,7 @@ arrive as one unit and every organisation using the same tag measures with the
 same ruler:
 
 ```yaml
-- uses: mindvalley/watchtower@v1
+- uses: mindvalley/watchtower@v2
   id: engine
 - run: node "${{ steps.engine.outputs.engine-path }}/dist/scan-security.js"
   env:
@@ -181,3 +181,4 @@ when your configuration declares that language.
 - [`README.md`](../README.md) — what each criterion measures and how it is scored.
 - [`dashboard/README.md`](../dashboard/README.md) — the board on its own: settings, splitting it across hosts, adding a page.
 - [`guides/allowances.md`](allowances.md) — marking a finding as judged and acceptable.
+- [`agents/README.md`](../agents/README.md) — running Oracle on the same config, locally or in CI.
