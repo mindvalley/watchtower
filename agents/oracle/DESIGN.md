@@ -1,7 +1,7 @@
 # Oracle — design
 
-**Status.** Built: steps 1–5 and 7, local mode (`node agents/oracle/run.js --system <name>`). Next: the remote
-workflow, then the dashboard summary, then step 6 and pull requests — see *Build order*.
+**Status.** Built: steps 1–5 and 7, local and remote mode, and the dashboard summary (the first half of step 8).
+Next: step 6 and pull requests — see *Build order*.
 
 ## What Oracle is
 
@@ -146,10 +146,14 @@ present.
 one job per system on GitHub-hosted runners, the engine action pinned to a tag, `id-token: write`, Google auth through
 Workload Identity Federation for Vertex (no model key anywhere), a GitHub App token scoped to the targets (read, plus
 pull requests only for systems that opted in), OIDC for the dashboard. Storage is split by kind:
-- **Files → the private config repo.** The run folder is committed under `runs/`. Permanent, readable history, and the
-  previous run for step 5. It holds security findings, so that repository stays private with tight access.
-- **Values → the dashboard.** A small summary per run through `/ingest` (findings, new, fixed, broke, PRs raised and
-  merged, cost) — the basis for agent impact numbers on the board. Each row links to its run folder.
+- **Files → the private config repo.** The run folder is committed to a dedicated branch (`oracle-runs`), since the
+  default branch usually takes pull requests only. Permanent, readable history, and the previous run for step 5. It
+  holds security findings, so that repository stays private with tight access.
+- **Values → the dashboard.** A small summary per run through `POST /ingest/agent-run` (open, new, refined, fixed,
+  guarded, broke, cost) — the basis for agent impact numbers on the board. Counts only; each row links to its run
+  folder. PR counts join it with step 6.
+
+An example workflow is in [`agents/README.md`](../README.md#running-it-in-ci).
 
 ## Pull requests
 
@@ -170,12 +174,12 @@ pull requests only for systems that opted in), OIDC for the dashboard. Storage i
 
 ## Build order
 
-1. `_shared` (config, provider layer with one adapter, target tree reuse, run folder) and Oracle steps 1–4, 7 —
+1. ✅ `_shared` (config, provider layer with one adapter, target tree reuse, run folder) and Oracle steps 1–4, 7 —
    local only. Check: a run on today's code rediscovers the findings our back-tests say are still latent.
-2. Step 5 (compare with previous run) and the remote workflow writing run folders to the config repo.
-3. Dashboard summary via `/ingest`.
+2. ✅ Step 5 (compare with previous run) and the remote workflow writing run folders to the config repo.
+3. ✅ Dashboard summary via `/ingest/agent-run`.
 4. Step 6 + PRs, opt-in, with the public-repo security route.
-5. Second provider adapter; back-test command.
+5. Back-test command. (The second provider adapter, Vertex, shipped with 1.)
 
 ## Open items
 
